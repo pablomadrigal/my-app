@@ -2,7 +2,18 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+First, configure environment variables. Create a `.env.local` with:
+
+```
+AZURE_TENANT_ID=
+AZURE_CLIENT_ID=
+AZURE_CLIENT_SECRET=
+SESSION_PASSWORD=complex_password_at_least_32_characters_long
+NEXT_PUBLIC_BASE_URL=http://localhost:5173
+BASE_URL=http://localhost:5173
+```
+
+Then run the development server:
 
 ```bash
 npm run dev
@@ -14,7 +25,7 @@ pnpm dev
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:5173](http://localhost:5173) with your browser to see the result.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
