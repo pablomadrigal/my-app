@@ -19,18 +19,9 @@ export const sessionOptions: SessionOptions = {
 };
 
 export async function getSession(cookieStore: any): Promise<AppSession> {
-  console.log("🍪 [Session] Getting session from cookie store");
   const awaitedCookieStore = await cookieStore;
   const session = await getIronSession<AppSession>(awaitedCookieStore, sessionOptions);
-  
-  console.log("👤 [Session] Session retrieved:", {
-    hasAccessToken: !!session.accessToken,
-    hasUser: !!session.user,
-    userId: session.user?.id,
-    userDisplayName: session.user?.displayName,
-    userMail: session.user?.mail
-  });
-  
+   
   return session;
 }
 

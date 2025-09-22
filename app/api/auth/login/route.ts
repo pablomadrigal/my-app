@@ -6,6 +6,7 @@ export async function GET(_req: NextRequest) {
   const authCodeUrlParameters = {
     scopes: SCOPES,
     redirectUri: REDIRECT_URI,
+    prompt:"consent"
   };
 
   const authUrl = await cca.getAuthCodeUrl(authCodeUrlParameters);

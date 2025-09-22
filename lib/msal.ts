@@ -15,7 +15,7 @@ export const SCOPES = [
   // Admin consent required permissions:
   "https://graph.microsoft.com/OnlineMeetingTranscript.Read.All",
   "https://graph.microsoft.com/OnlineMeetingRecording.Read.All",
-  "https://graph.microsoft.com/OnlineMeetingAttendanceReport.Read.All",
+  // Note: OnlineMeetingAttendanceReport.Read.All scope doesn't exist in Microsoft Graph
 ];
 
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || process.env.BASE_URL || "http://localhost:5173";
