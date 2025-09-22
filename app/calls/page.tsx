@@ -6,111 +6,13 @@ import Header from '../../components/ui/header';
 import { Card, CardContent, CardHeader } from '../../components/ui/card';
 import Loading from '../../components/ui/loading';
 import { extractMeetingDescription } from '../../lib/meeting-parser';
+import { OnlineMeetingEvent, MeetingApiResponse } from '../../types/meeting';
 
-interface AttendanceRecord {
-  emailAddress: string;
-  totalAttendanceInSeconds: number;
-  role: string;
-  identity: {
-    user?: {
-      id: string;
-      displayName: string;
-    };
-  };
-  attendanceIntervals: Array<{
-    joinDateTime: string;
-    leaveDateTime: string;
-    durationInSeconds: number;
-  }>;
-}
-
-interface MeetingAttendanceReport {
-  id: string;
-  meetingStartDateTime: string;
-  meetingEndDateTime: string;
-  totalParticipantCount: number;
-  attendanceRecords: AttendanceRecord[];
-}
-
-interface CalendarEvent {
-  id: string;
-  subject: string;
-  start: {
-    dateTime: string;
-    timeZone: string;
-  };
-  end: {
-    dateTime: string;
-    timeZone: string;
-  };
-  isOnlineMeeting: boolean;
-  onlineMeeting?: {
-    joinUrl: string;
-    joinWebUrl?: string;
-  };
-  meetingDetails?: any;
-  recordings?: any[];
-  transcriptions?: any[];
-  hasRecording: boolean;
-  hasTranscription: boolean;
-  body?: {
-    content: string;
-    contentType: string;
-  };
-  location?: {
-    displayName: string;
-  };
-  attendees?: Array<{
-    emailAddress: {
-      name: string;
-      address: string;
-    };
-    status?: {
-      response: string;
-      time: string;
-    };
-    type?: string;
-  }>;
-  organizer?: {
-    emailAddress: {
-      name: string;
-      address: string;
-    };
-  };
-  source?: 'calendar' | 'onlineMeetings' | 'channelMeetings';
-  teamName?: string;
-  channelName?: string;
-  // Enhanced metadata fields
-  meetingType?: string;
-  actualStartTime?: string;
-  actualEndTime?: string;
-  duration?: number; // in minutes
-  participantCount?: number;
-  joinUrl?: string;
-  meetingId?: string;
-  createdDateTime?: string;
-  lastModifiedDateTime?: string;
-  isCancelled?: boolean;
-  isAllDay?: boolean;
-  recurrence?: any;
-  sensitivity?: string;
-  importance?: string;
-  showAs?: string;
-  responseStatus?: {
-    response: string;
-    time: string;
-  };
-  // Attendance report data
-  attendanceReport?: MeetingAttendanceReport;
-  actualDuration?: number; // actual duration in minutes
-  actualParticipantCount?: number;
-  meetingHappened?: boolean;
-  attendanceRate?: number; // percentage of invited attendees who actually joined
-}
+// Using types from meeting.ts instead of local interfaces
 
 
 export default function CallsPage() {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [events, setEvents] = useState<OnlineMeetingEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
@@ -147,14 +49,14 @@ export default function CallsPage() {
         throw new Error(`Failed to fetch calls: ${response.status} ${response.statusText}`);
       }
       
-      const data = await response.json();
+      const data: MeetingApiResponse = await response.json();
       console.log("✅ [Frontend] Data received:", {
-        hasValue: !!data.value,
-        valueLength: data.value?.length || 0,
-        dataKeys: Object.keys(data)
+        isArray: Array.isArray(data),
+        dataLength: data?.length || 0,
+        dataKeys: data && typeof data === 'object' ? Object.keys(data) : 'not an object'
       });
       
-      setEvents(data.value || []);
+      setEvents(data || []);
     } catch (err) {
       console.error("❌ [Frontend] Error in fetchCalls:", err);
       setError(err instanceof Error ? err.message : 'An error occurred');
@@ -193,15 +95,8 @@ export default function CallsPage() {
     return `${firstThree.join(', ')} and ${attendees.length - 3} more`;
   };
 
-  const getMeetingTypeDisplay = (meetingType?: string, source?: string) => {
-    if (source === 'channelMeetings') return 'Channel Meeting';
-    if (source === 'onlineMeetings') return 'Online Meeting';
-    if (meetingType === 'recurring') return 'Recurring Meeting';
-    if (meetingType === 'adHoc') return 'Ad-hoc Meeting';
-    return 'Scheduled Meeting';
-  };
 
-  const getMeetingStatus = (event: CalendarEvent) => {
+  const getMeetingStatus = (event: OnlineMeetingEvent) => {
     // Check if meeting is in the future
     const now = new Date();
     const meetingStart = new Date(event.start.dateTime);
@@ -209,7 +104,7 @@ export default function CallsPage() {
     
     if (event.isCancelled) return { status: 'cancelled', color: 'red', icon: '❌' };
     if (isFuture) return { status: 'scheduled', color: 'blue', icon: '📅' };
-    if (!event.attendanceReport || event.meetingHappened === false) return { status: 'cancelled', color: 'red', icon: '❌' };
+    if (!event.attendanceReports || event.attendanceReports.length === 0) return { status: 'cancelled', color: 'red', icon: '❌' };
     return { status: 'happened', color: 'green', icon: '✅' };
   };
 
@@ -232,43 +127,75 @@ export default function CallsPage() {
     };
   };
 
-  const downloadRecording = async (recording: any) => {
+  const downloadFile = async (item: any, event: any, type: 'recording' | 'transcript') => {
     try {
-      console.log("📹 [Frontend] Downloading recording:", recording);
+      console.log(`📁 [Frontend] Downloading ${type}:`, item);
+      console.log("📁 [Frontend] Event data:", {
+        subject: event.subject,
+        hasSubject: !!event.subject,
+        subjectType: typeof event.subject
+      });
       
-      // Create a download link for the recording
-      const link = document.createElement('a');
-      link.href = recording.contentDownloadUrl || recording.downloadUrl;
-      link.download = `recording-${recording.id || Date.now()}.mp4`;
-      link.target = '_blank';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      // Determine the content URL based on type
+      const contentUrl = type === 'recording' ? item.recordingContentUrl : item.transcriptContentUrl;
       
-      console.log("✅ [Frontend] Recording download initiated");
-    } catch (error) {
-      console.error("❌ [Frontend] Error downloading recording:", error);
-      alert("Error al descargar la grabación. Por favor, inténtalo de nuevo.");
-    }
-  };
+      const requestBody = {
+        url: contentUrl,
+        contentType: type,
+        meetingSubject: event.subject
+      };
+      
+      console.log("📤 [Frontend] Sending request body:", requestBody);
+      
+      // Call our API route to download the file
+      const response = await fetch('/api/download', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestBody)
+      });
 
-  const downloadTranscription = async (transcript: any) => {
-    try {
-      console.log("📝 [Frontend] Downloading transcription:", transcript);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || `Failed to download ${type}`);
+      }
+
+      // Get the blob from the response
+      const blob = await response.blob();
       
-      // Create a download link for the transcription
+      // Try to get filename from Content-Disposition header
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = `${type}-${item.id || Date.now()}.${type === 'recording' ? 'mp4' : 'vtt'}`;
+      
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+        if (filenameMatch && filenameMatch[1]) {
+          filename = filenameMatch[1].replace(/['"]/g, '');
+        }
+      }
+      
+      console.log("📥 [Frontend] Using filename:", filename);
+      
+      // Create a download link for the blob
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = transcript.contentDownloadUrl || transcript.downloadUrl;
-      link.download = `transcript-${transcript.id || Date.now()}.txt`;
-      link.target = '_blank';
+      link.href = url;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       
-      console.log("✅ [Frontend] Transcription download initiated");
+      // Clean up the object URL
+      window.URL.revokeObjectURL(url);
+      
+      console.log(`✅ [Frontend] ${type} download completed`);
     } catch (error) {
-      console.error("❌ [Frontend] Error downloading transcription:", error);
-      alert("Error al descargar la transcripción. Por favor, inténtalo de nuevo.");
+      console.error(`❌ [Frontend] Error downloading ${type}:`, error);
+      const errorMessage = type === 'recording' 
+        ? "Error al descargar la grabación. Por favor, inténtalo de nuevo."
+        : "Error al descargar la transcripción. Por favor, inténtalo de nuevo.";
+      alert(errorMessage);
     }
   };
 
@@ -402,17 +329,9 @@ export default function CallsPage() {
                         })()}
                       </div>
                       <div className="flex items-center gap-2">
-                        {event.source && (
-                          <span className={`badge ${
-                            event.source === 'onlineMeetings' ? 'bg-blue-100 text-blue-800' :
-                            event.source === 'channelMeetings' ? 'bg-purple-100 text-purple-800' :
-                            'bg-green-100 text-green-800'
-                          }`}>
-                            {event.source === 'onlineMeetings' ? 'Online Meeting' :
-                             event.source === 'channelMeetings' ? 'Channel Meeting' :
-                             'Calendar'}
-                          </span>
-                        )}
+                        <span className="badge bg-blue-100 text-blue-800">
+                          Teams Meeting
+                        </span>
                         <div className="flex items-center gap-2 text-sm text-muted-foreground">
                           <span>{formatDateTime(event.start.dateTime)}</span>
                           <span>•</span>
@@ -459,21 +378,11 @@ export default function CallsPage() {
                                    <span className="font-medium text-foreground">Invited:</span> {event.attendees?.length || 0} participants
                                  </div>
                                  <div>
-                                   <span className="font-medium text-foreground">Type:</span> {getMeetingTypeDisplay(event.meetingType, event.source)}
+                                   <span className="font-medium text-foreground">Type:</span> Teams Meeting
                                  </div>
                                  {event.location?.displayName && (
                                    <div>
                                      <span className="font-medium text-foreground">Location:</span> {event.location.displayName}
-                                   </div>
-                                 )}
-                                 {event.teamName && (
-                                   <div>
-                                     <span className="font-medium text-foreground">Team:</span> {event.teamName}
-                                   </div>
-                                 )}
-                                 {event.channelName && (
-                                   <div>
-                                     <span className="font-medium text-foreground">Channel:</span> {event.channelName}
                                    </div>
                                  )}
                                </div>
@@ -507,16 +416,17 @@ export default function CallsPage() {
                              <div>
                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm text-muted-foreground mb-6">
                                  <div>
-                                   <span className="font-medium text-foreground">Actual Start:</span> {formatDateTime(event.attendanceReport?.meetingStartDateTime || event.start.dateTime)}
+                                   <span className="font-medium text-foreground">Actual Start:</span> {formatDateTime(event.attendanceReports?.[0]?.meetingStartDateTime || event.start.dateTime)}
                                  </div>
                                  <div>
-                                   <span className="font-medium text-foreground">Actual End:</span> {formatDateTime(event.attendanceReport?.meetingEndDateTime || event.end.dateTime)}
+                                   <span className="font-medium text-foreground">Actual End:</span> {formatDateTime(event.attendanceReports?.[0]?.meetingEndDateTime || event.end.dateTime)}
                                  </div>
                                  <div>
-                                   <span className="font-medium text-foreground">Actual Duration:</span> {formatDuration(event.actualDuration || 0)}
+                                   <span className="font-medium text-foreground">Actual Duration:</span> {formatDuration(calculateDuration(event.attendanceReports?.[0]?.meetingStartDateTime || event.start.dateTime, event.attendanceReports?.[0]?.meetingEndDateTime || event.end.dateTime))}
                                  </div>
                                  {(() => {
-                                   const comparison = getDurationComparison(calculateDuration(event.start.dateTime, event.end.dateTime), event.actualDuration);
+                                   const actualDuration = calculateDuration(event.attendanceReports?.[0]?.meetingStartDateTime || event.start.dateTime, event.attendanceReports?.[0]?.meetingEndDateTime || event.end.dateTime);
+                                   const comparison = getDurationComparison(calculateDuration(event.start.dateTime, event.end.dateTime), actualDuration);
                                    if (comparison) {
                                      return (
                                        <div className="md:col-span-2 lg:col-span-3">
@@ -539,67 +449,29 @@ export default function CallsPage() {
                                    </div>
                                  )}
                                  <div>
-                                   <span className="font-medium text-foreground">Attended:</span> {event.actualParticipantCount || 0} of {event.attendees?.length || 0} invited
+                                   <span className="font-medium text-foreground">Attended:</span> {event.attendanceReports?.[0]?.totalParticipantCount || 0} of {event.attendees?.length || 0} invited
                                  </div>
                                  <div>
-                                   <span className="font-medium text-foreground">Attendance Rate:</span> {formatAttendanceRate(event.attendanceRate)}
+                                   <span className="font-medium text-foreground">Attendance Rate:</span> {formatAttendanceRate(event.attendanceReports?.[0]?.totalParticipantCount ? (event.attendanceReports[0].totalParticipantCount / (event.attendees?.length || 1)) * 100 : undefined)}
                                  </div>
                                  <div>
-                                   <span className="font-medium text-foreground">Type:</span> {getMeetingTypeDisplay(event.meetingType, event.source)}
+                                   <span className="font-medium text-foreground">Type:</span> Teams Meeting
                                  </div>
-                                 {event.teamName && (
-                                   <div>
-                                     <span className="font-medium text-foreground">Team:</span> {event.teamName}
-                                   </div>
-                                 )}
-                                 {event.channelName && (
-                                   <div>
-                                     <span className="font-medium text-foreground">Channel:</span> {event.channelName}
-                                   </div>
-                                 )}
                                </div>
                                
-                               {/* Actual Participants for happened meetings */}
-                               {event.attendanceReport?.attendanceRecords && event.attendanceReport.attendanceRecords.length > 0 && (
+                               {/* Meeting attendance info */}
+                               {event.attendanceReports && event.attendanceReports.length > 0 && (
                                  <div className="mb-6">
-                                   <span className="font-medium text-sm text-foreground">Who Attended:</span>
+                                   <span className="font-medium text-sm text-foreground">Meeting Details:</span>
                                    <div className="text-sm text-muted-foreground mt-2 p-3 bg-green-50 rounded-lg">
-                                     {event.attendanceReport.attendanceRecords.map((record, index) => (
-                                       <div key={index} className="flex justify-between items-center py-1">
-                                         <span>{record.identity?.user?.displayName || record.emailAddress}</span>
-                                         <span className="text-xs text-muted-foreground">
-                                           {Math.round(record.totalAttendanceInSeconds / 60)} min
-                                         </span>
-                                       </div>
-                                     ))}
+                                     <div className="py-1">
+                                       <span className="font-medium">Total Participants:</span> {event.attendanceReports[0].totalParticipantCount}
+                                     </div>
+                                     <div className="py-1">
+                                       <span className="font-medium">Meeting Duration:</span> {formatDuration(calculateDuration(event.attendanceReports[0].meetingStartDateTime, event.attendanceReports[0].meetingEndDateTime))}
+                                     </div>
                                    </div>
                                  </div>
-                               )}
-                               
-                               {/* Who didn't attend for happened meetings */}
-                               {event.attendees && event.attendees.length > 0 && event.actualParticipantCount !== undefined && (
-                                 (() => {
-                                   const attendedEmails = new Set(event.attendanceReport?.attendanceRecords?.map(r => r.emailAddress) || []);
-                                   const noShows = event.attendees.filter(attendee => 
-                                     !attendedEmails.has(attendee.emailAddress.address)
-                                   );
-                                   
-                                   if (noShows.length > 0) {
-                                     return (
-                                       <div className="mb-6">
-                                         <span className="font-medium text-sm text-foreground">Didn't Attend:</span>
-                                         <div className="text-sm text-muted-foreground mt-2 p-3 bg-red-50 rounded-lg">
-                                           {noShows.map((attendee, index) => (
-                                             <div key={index} className="py-1">
-                                               {attendee.emailAddress.name}
-                                             </div>
-                                           ))}
-                                         </div>
-                                       </div>
-                                     );
-                                   }
-                                   return null;
-                                 })()
                                )}
                              </div>
                            );
@@ -628,7 +500,7 @@ export default function CallsPage() {
                                    <span className="font-medium text-foreground">Attended:</span> 0 participants
                                  </div>
                                  <div>
-                                   <span className="font-medium text-foreground">Type:</span> {getMeetingTypeDisplay(event.meetingType, event.source)}
+                                   <span className="font-medium text-foreground">Type:</span> Teams Meeting
                                  </div>
                                </div>
                                
@@ -660,10 +532,10 @@ export default function CallsPage() {
 
                        {/* Media Downloads - Show for all meeting types */}
                        <div className="space-y-4">
-                         {event.hasRecording && (
+                         {event.hasRecordings && (
                            <div>
                              <div className="flex items-center mb-3">
-                               <svg className="w-5 h-5 text-red-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                               <svg className="w-5 h-5 text-purple-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                                </svg>
                                <span className="text-sm font-medium text-foreground">Recordings</span>
@@ -672,8 +544,8 @@ export default function CallsPage() {
                                {event.recordings?.map((recording, index) => (
                                  <button
                                    key={index}
-                                   onClick={() => downloadRecording(recording)}
-                                   className="btn btn-sm bg-red-600 hover:bg-red-700 text-white"
+                                   onClick={() => downloadFile(recording, event, 'recording')}
+                                   className="btn btn-sm bg-purple-600 hover:bg-purple-700 text-white"
                                  >
                                    Download Recording {index + 1}
                                  </button>
@@ -682,31 +554,31 @@ export default function CallsPage() {
                            </div>
                          )}
                          
-                         {event.hasTranscription && (
+                         {event.hasTranscripts && (
                            <div>
                              <div className="flex items-center mb-3">
                                <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                </svg>
-                               <span className="text-sm font-medium text-foreground">Transcriptions</span>
+                               <span className="text-sm font-medium text-foreground">Transcripts</span>
                              </div>
                              <div className="flex flex-wrap gap-2">
-                               {event.transcriptions?.map((transcript, index) => (
+                               {event.transcripts?.map((transcript, index) => (
                                  <button
                                    key={index}
-                                   onClick={() => downloadTranscription(transcript)}
+                                   onClick={() => downloadFile(transcript, event, 'transcript')}
                                    className="btn btn-sm bg-green-600 hover:bg-green-700 text-white"
                                  >
-                                   Download Transcription {index + 1}
+                                   Download Transcript {index + 1}
                                  </button>
                                ))}
                              </div>
                            </div>
                          )}
                          
-                         {!event.hasRecording && !event.hasTranscription && (
+                         {!event.hasRecordings && !event.hasTranscripts && (
                            <div className="text-sm text-muted-foreground italic bg-muted p-3 rounded-lg">
-                             No recordings or transcriptions available for this meeting.
+                             No recordings or transcripts available for this meeting.
                            </div>
                          )}
                        </div>

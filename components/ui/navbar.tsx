@@ -1,14 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { signIn, signOut } from 'next-auth/react';
 
 interface NavbarProps {
   user?: any;
+  loading?: boolean;
 }
 
-export default function Navbar({ user }: NavbarProps) {
+export default function Navbar({ user, loading }: NavbarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
 
@@ -57,32 +59,37 @@ export default function Navbar({ user }: NavbarProps) {
 
           {/* User menu and mobile menu button */}
           <div className="flex items-center space-x-4">
-            {user ? (
+            {loading ? (
+              <div className="flex items-center space-x-2">
+                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                <span className="text-sm text-muted-foreground">Loading...</span>
+              </div>
+            ) : user ? (
               <div className="flex items-center space-x-4">
                 <div className="hidden md:flex items-center space-x-2">
                   <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
                     <span className="text-sm font-medium text-primary">
-                      {user.displayName?.charAt(0) || user.mail?.charAt(0) || 'U'}
+                      {user.name?.charAt(0) || user.email?.charAt(0) || 'U'}
                     </span>
                   </div>
                   <span className="text-sm text-muted-foreground">
-                    {user.displayName || user.mail}
+                    {user.name || user.email}
                   </span>
                 </div>
-                <Link
-                  href="/api/auth/logout"
+                <button
+                  onClick={() => signOut()}
                   className="btn btn-outline btn-sm"
                 >
                   Sign Out
-                </Link>
+                </button>
               </div>
             ) : (
-              <Link
-                href="/api/auth/login"
+              <button
+                onClick={() => signIn('azure-ad')}
                 className="btn btn-primary btn-sm"
               >
                 Sign In
-              </Link>
+              </button>
             )}
 
             {/* Mobile menu button */}
@@ -128,26 +135,28 @@ export default function Navbar({ user }: NavbarProps) {
                 <div className="flex items-center px-3">
                   <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
                     <span className="text-sm font-medium text-primary">
-                      {user.displayName?.charAt(0) || user.mail?.charAt(0) || 'U'}
+                      {user.name?.charAt(0) || user.email?.charAt(0) || 'U'}
                     </span>
                   </div>
                   <div className="ml-3">
                     <div className="text-base font-medium text-foreground">
-                      {user.displayName || 'User'}
+                      {user.name || 'User'}
                     </div>
                     <div className="text-sm text-muted-foreground">
-                      {user.mail}
+                      {user.email}
                     </div>
                   </div>
                 </div>
                 <div className="mt-3 px-3">
-                  <Link
-                    href="/api/auth/logout"
+                  <button
+                    onClick={() => {
+                      signOut();
+                      setIsMenuOpen(false);
+                    }}
                     className="block px-3 py-2 text-base font-medium text-muted-foreground hover:text-foreground hover:bg-accent rounded-md"
-                    onClick={() => setIsMenuOpen(false)}
                   >
                     Sign Out
-                  </Link>
+                  </button>
                 </div>
               </div>
             )}
